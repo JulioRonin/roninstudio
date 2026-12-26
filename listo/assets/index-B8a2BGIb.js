@@ -1,0 +1,1 @@
+import"./wght-DsFuGTlp.js";import{t as o,a}from"./ar-xtDNoEsC.js";const e=document.querySelector("[data-abrir-ar]"),t=o();t?e.addEventListener("click",()=>a(t)):(e.hidden=!0,document.querySelector("[data-ayuda]").textContent="Esto se ve con la cámara de un iPhone, iPad o Android. Abre esta misma dirección en tu teléfono.");
