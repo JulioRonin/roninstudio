@@ -11,3 +11,5 @@ next-env.d.ts
 *.tsbuildinfo
 /research_notes
 /reports
+__pycache__/
+*.pyc

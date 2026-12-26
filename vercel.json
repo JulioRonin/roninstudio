@@ -9,6 +9,35 @@
       "status": 404
     },
     {
+      "src": "/mono-atelier",
+      "status": 308,
+      "headers": {
+        "Location": "/mono-atelier/"
+      }
+    },
+    {
+      "src": "/mono-atelier/(cuenta|ar|terminos|privacidad)",
+      "status": 308,
+      "headers": {
+        "Location": "/mono-atelier/$1/"
+      }
+    },
+    {
+      "src": "/mono-atelier/assets/(.*)\\.usdz",
+      "headers": {
+        "Content-Type": "model/vnd.usdz+zip"
+      },
+      "continue": true
+    },
+    {
+      "src": "/mono-atelier/assets/(.*)\\.glb",
+      "headers": {
+        "Content-Type": "model/gltf-binary",
+        "Access-Control-Allow-Origin": "*"
+      },
+      "continue": true
+    },
+    {
       "handle": "filesystem"
     },
     {
