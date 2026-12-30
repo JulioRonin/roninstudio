@@ -4,6 +4,7 @@ import Link from "next/link";
 import { C, MONO } from "@/lib/tokens";
 import { Glass, Eyebrow, H, Dot, PB, SB } from "@/components/ui";
 import { useUI, PageHead } from "@/components/shell";
+import { puede } from "@/lib/permisos";
 import { COTS, PAGOS, FACTURAS, CLIENTES, mxn, total, PESO, SELECT_COT, SELECT_MOV, SELECT_FAC, deFilaCot, deFilaMov, deFilaFactura, type Cot, type Pago, type Linea, type Estado, type Factura, type OpcionCliente, type FilaCot, type FilaMov, type FilaFactura, MENSUAL_BASE, type Mensual } from "@/lib/cotizaciones";
 import { load, save, reset } from "@/lib/store";
 import { useTarifas } from "@/lib/tarifas";
@@ -29,7 +30,8 @@ function chip(a: boolean): CSSProperties {
 }
 
 export default function Cotizaciones() {
-  const { flash } = useUI();
+  const { flash, quien } = useUI();
+  const verDinero = puede(quien, "facturacion", "finanzas");
   const [tab, setTab] = useState(0);
   const [db, setDb] = useState(false);
   const [cargando, setCargando] = useState(true);
@@ -53,7 +55,7 @@ export default function Cotizaciones() {
       try {
         const c = await datos.lista<FilaCot>("cotizaciones", SELECT_COT);
         if (!c.db) throw new Error("local");
-        const [m, f, cl] = await Promise.all([datos.lista<FilaMov>("movimientos", SELECT_MOV), datos.lista<FilaFactura>("facturas", SELECT_FAC), datos.lista<{ id: string; nombre: string; sector: string }>("clientes", "select=id,nombre,sector&order=nombre")]);
+        const [m, f, cl] = await Promise.all([datos.siPuede<FilaMov>("movimientos", SELECT_MOV), datos.siPuede<FilaFactura>("facturas", SELECT_FAC), datos.lista<{ id: string; nombre: string; sector: string }>("clientes", "select=id,nombre,sector&order=nombre")]);
         setDb(true); setCots(c.filas.map(deFilaCot)); setPagos(m.filas.map(deFilaMov)); setFacturas(f.filas.map(deFilaFactura));
         setClientes(cl.filas.map((x) => ({ value: x.id, label: `${x.nombre} · ${x.sector}`, nombre: x.nombre, sector: x.sector })));
         setSel(c.filas[0]?.folio ?? "");
@@ -67,7 +69,7 @@ export default function Cotizaciones() {
     })();
   }, [flash]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (loaded) save(KEY, { cots, pagos, tareas }); }, [cots, pagos, tareas, loaded]);
-  useEffect(() => { try { const t = new URLSearchParams(window.location.search).get("tab"); if (t) setTab(Math.max(0, TABS.findIndex((x) => x.toLowerCase().startsWith(t.toLowerCase())))); } catch {} }, []);
+  useEffect(() => { try { const t = new URLSearchParams(window.location.search).get("tab"); if (t) { const i = Math.max(0, TABS.findIndex((x) => x.toLowerCase().startsWith(t.toLowerCase()))); setTab(i > 1 && !verDinero ? 0 : i); } } catch {} }, [verDinero]);
   useEffect(() => setPerdiendo(false), [sel]);
 
   const mesActual = db ? hoyISO().slice(0, 7) : "NOV";
@@ -218,14 +220,14 @@ export default function Cotizaciones() {
         stage={0}
         eyebrow="05 · COTIZACIONES · ENTRADA DEL DINERO"
         title="COTIZACIONES"
-        sub={cargando ? "Cargando…" : `${enJuego.length} en juego por ${mxn(pipeline)} · ${aceptadas.length} aceptadas · ${mxn(porCobrar)} por cobrar`}
+        sub={cargando ? "Cargando…" : `${enJuego.length} en juego por ${mxn(pipeline)} · ${aceptadas.length} aceptadas${verDinero ? ` · ${mxn(porCobrar)} por cobrar` : ""}`}
         style={{ paddingTop: 34, gap: 24, animation: "rise .6s cubic-bezier(.2,.7,.2,1) both" }}
         right={
           <H as="button" type="button" onClick={() => { setEditando(null); setTab(1); }} style={{ height: 48, padding: "0 22px", borderRadius: 999, background: C.oxido, color: C.papel, border: "none", fontSize: 14, fontWeight: 600, cursor: "pointer", boxShadow: "0 0 28px rgba(176,81,57,.45)" }} hover={{ background: C.oxidoHover }}>Nueva cotización</H>
         }
       />
       <nav style={{ display: "flex", gap: 6, padding: "22px 32px 0" }}>
-        {TABS.map((l, i) => { const a = i === tab; return <H key={l} as="button" type="button" onClick={() => { setEditando(null); setTab(i); }} style={{ ...chip(a), height: 44, padding: "0 18px", fontSize: 13 }} hover={a ? {} : { borderColor: C.acero }}>{i === 1 && editando ? `Editando ${editando}` : l}</H>; })}
+        {TABS.map((l, i) => { if (i > 1 && !verDinero) return null; const a = i === tab; return <H key={l} as="button" type="button" onClick={() => { setEditando(null); setTab(i); }} style={{ ...chip(a), height: 44, padding: "0 18px", fontSize: 13 }} hover={a ? {} : { borderColor: C.acero }}>{i === 1 && editando ? `Editando ${editando}` : l}</H>; })}
       </nav>
 
       {cargando && <section style={{ padding: "40px 32px", fontFamily: MONO, fontSize: 11, letterSpacing: "0.12em", color: C.tenue }}>CARGANDO…</section>}
@@ -233,8 +235,8 @@ export default function Cotizaciones() {
       {/* ---------- Lista + detalle ---------- */}
       {!cargando && tab === 0 && (
         <section style={{ padding: "22px 32px 48px", display: "flex", flexDirection: "column", gap: 16 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 12 }}>
-            {[["EN JUEGO", mxn(pipeline), `${enJuego.length} cotizaciones · ponderado ${mxn(ponderado)}`], ["ACEPTADAS", mxn(aceptadas.reduce((s, c) => s + total(c), 0)), `${aceptadas.length} ${aceptadas.length === 1 ? "proyecto" : "proyectos"}`], ["TASA DE ACEPTACIÓN", `${tasa} %`, `${aceptadas.length} de ${cerradas.length} cerradas · ${objecion}`], ["POR COBRAR", mxn(porCobrar), `${pendientes.length} ${pendientes.length === 1 ? "factura" : "facturas"} · ${vencidas} ${vencidas === 1 ? "vencida" : "vencidas"}`]].map(([k, v, s], i) => (
+          <div style={{ display: "grid", gridTemplateColumns: `repeat(${verDinero ? 4 : 3},minmax(0,1fr))`, gap: 12 }}>
+            {[["EN JUEGO", mxn(pipeline), `${enJuego.length} cotizaciones · ponderado ${mxn(ponderado)}`], ["ACEPTADAS", mxn(aceptadas.reduce((s, c) => s + total(c), 0)), `${aceptadas.length} ${aceptadas.length === 1 ? "proyecto" : "proyectos"}`], ["TASA DE ACEPTACIÓN", `${tasa} %`, `${aceptadas.length} de ${cerradas.length} cerradas · ${objecion}`], ["POR COBRAR", mxn(porCobrar), `${pendientes.length} ${pendientes.length === 1 ? "factura" : "facturas"} · ${vencidas} ${vencidas === 1 ? "vencida" : "vencidas"}`]].slice(0, verDinero ? 4 : 3).map(([k, v, s], i) => (
               <Glass key={k} pad={18} radius={22} delay={`${i * 0.05}s`}><div style={mono10}>{k}</div><div style={{ fontWeight: 900, fontSize: 26, letterSpacing: "-0.02em", marginTop: 8 }}>{v}</div><div style={{ fontSize: 12, color: C.niebla, marginTop: 4 }}>{s}</div></Glass>
             ))}
           </div>
@@ -332,9 +334,9 @@ export default function Cotizaciones() {
       {!cargando && tab === 1 && <Nueva key={editando ?? "nueva"} clientes={clientes} inicial={editando ? cots.find((c) => c.folio === editando) : undefined} onCancel={() => { setEditando(null); setTab(0); }}
         onSave={(c, enviarla) => void (editando ? guardarEdicion(c, enviarla) : guardarNueva(c, enviarla))} next={editando ?? siguienteFolio("C-", cots.map((c) => c.folio))} />}
 
-      {!cargando && tab === 2 && <CobrosGastos pagos={pagos} facturas={facturas} clientes={clientes} mesDe={(iso) => (db ? iso.slice(0, 7) : "NOV")} onAdd={(p, f) => void registrar(p, f)} />}
+      {!cargando && verDinero && tab === 2 && <CobrosGastos pagos={pagos} facturas={facturas} clientes={clientes} mesDe={(iso) => (db ? iso.slice(0, 7) : "NOV")} onAdd={(p, f) => void registrar(p, f)} />}
 
-      {!cargando && tab === 3 && <Balance db={db} pagos={pagos} cobradoMes={cobradoMes} gastoMes={gastoMes} porCobrar={porCobrar} pipeline={pipeline} ponderado={ponderado} />}
+      {!cargando && verDinero && tab === 3 && <Balance db={db} pagos={pagos} cobradoMes={cobradoMes} gastoMes={gastoMes} porCobrar={porCobrar} pipeline={pipeline} ponderado={ponderado} />}
     </>
   );
 }

@@ -11,7 +11,7 @@ let consulta: Promise<boolean> | null = null;
 export function useModo(): "cargando" | "db" | "demo" {
   const [m, setM] = useState<"cargando" | "db" | "demo">("cargando");
   useEffect(() => {
-    consulta ??= datos.lista("configuracion", "select=clave&limit=1").then((r) => r.db).catch(() => true);
+    consulta ??= datos.lista("clientes", "select=id&limit=1").then((r) => r.db).catch(() => true);
     let vivo = true; void consulta.then((db) => { if (vivo) setM(db ? "db" : "demo"); });
     return () => { vivo = false; };
   }, []);

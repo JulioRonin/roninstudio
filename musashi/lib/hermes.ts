@@ -1,4 +1,5 @@
 // Puente Musashi ⇄ Hermes Agent. Del lado del servidor (route handlers).
+import { hayDB } from "@/lib/db";
 import { createHmac, timingSafeEqual } from "crypto";
 
 export const ENV = {
@@ -24,9 +25,9 @@ export function validarPropuesta(x: unknown): { ok: true; p: Propuesta } | { ok:
   return { ok: true, p: { agente: (o.agente as string).toLowerCase(), tipo: (o.tipo as string).toUpperCase(), titulo: o.titulo as string, cuerpo: o.cuerpo as string, datos: (o.datos as Record<string, unknown>) ?? undefined, modelo: o.modelo as string | undefined, referencia: o.referencia as string | undefined } };
 }
 
-/** Autorización de los agentes hacia Musashi: Bearer MUSASHI_API_KEY. En modo demo (sin llave configurada) se permite y se marca. */
+/** Autorización de los agentes hacia Musashi: Bearer MUSASHI_API_KEY. Sin llave configurada sólo se permite en modo demo, es decir, sin base de datos conectada. */
 export function autorizado(req: Request): boolean {
-  if (DEMO) return true;
+  if (DEMO) return !hayDB();
   const h = req.headers.get("authorization") ?? "";
   const tok = h.replace(/^Bearer\s+/i, "");
   if (!tok || tok.length !== ENV.musashiKey.length) return false;

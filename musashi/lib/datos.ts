@@ -7,7 +7,7 @@ async function pedir<T>(method: string, tabla: string, qs: string, body?: unknow
   const r = await fetch(`/api/datos/${tabla}${qs ? `?${qs}` : ""}`, { method, headers: body === undefined ? undefined : { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store" });
   const d = await r.json().catch(() => ({}));
   if (r.status === 401) { window.location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search); throw new Error("sesión vencida"); }
-  if (!r.ok) throw new Error(d.error ?? `error ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(d.error ?? `error ${r.status}`), { status: r.status });
   return { db: Boolean(d.db), filas: (d.filas ?? []) as T[] };
 }
 
@@ -16,6 +16,8 @@ export const eq = (col: string, v: string | number) => `${col}=eq.${enc(String(v
 
 export const datos = {
   lista: <T>(tabla: string, qs = "select=*") => pedir<T>("GET", tabla, qs),
+  /** Igual que lista, pero si el usuario no tiene permiso a esa tabla devuelve vacío en lugar de tronar la pantalla. */
+  siPuede: <T>(tabla: string, qs = "select=*") => pedir<T>("GET", tabla, qs).catch((e: { status?: number }) => { if (e.status === 403) return { db: true, filas: [] as T[] }; throw e; }),
   crea: <T>(tabla: string, fila: object | object[], upsert?: string) => pedir<T>("POST", tabla, upsert ? `upsert=${enc(upsert)}` : "", fila),
   cambia: <T>(tabla: string, filtro: string, cambios: object) => pedir<T>("PATCH", tabla, filtro, cambios),
   borra: (tabla: string, filtro: string) => pedir<unknown>("DELETE", tabla, filtro),

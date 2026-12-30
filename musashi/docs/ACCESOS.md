@@ -19,6 +19,8 @@ Luego `supabase/migrations/0005_notificaciones.sql`: dispositivos que reciben no
 
 Luego `supabase/migrations/0006_aperturas.sql`: cada apertura de la liga de una cotización (fecha, dispositivo, navegador, ciudad aproximada y si fuiste tú). Sin esta tabla la cuenta de aperturas sigue funcionando, pero sin detalle. Para que tus propias aperturas no cuenten, marca tus navegadores en Configuración → Tus dispositivos.
 
+Luego `supabase/migrations/0007_usuarios.sql`: usuarios del equipo con permisos por módulo. Mientras no se corra, sólo funciona la contraseña general y Configuración → Usuarios y roles muestra el aviso.
+
 ## Notificaciones push (opcional)
 Variables en Vercel (proyecto musashi, Production), generadas desde Configuración → Notificaciones y app → Generar llaves:
 - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`: firman los avisos push. La privada es secreta.
@@ -62,8 +64,15 @@ Más adelante, si se usa Supabase Storage para archivos o el sitio público env�
 
 | Variable | Dónde se obtiene | Para qué |
 |---|---|---|
-| `MUSASHI_PASSWORD` | La eliges tú (16+ caracteres) | Contraseña de la pantalla de acceso. |
-| `MUSASHI_SESSION_SECRET` | La generamos nosotros (48 caracteres hex) | Firma la cookie de sesión. Cambiarla cierra todas las sesiones abiertas. |
+| `MUSASHI_PASSWORD` | La eliges tú (16+ caracteres) | Contraseña general: la llave de la dirección. Entra a todo, sin correo. No se comparte: a cada persona se le crea su usuario. |
+| `MUSASHI_SESSION_SECRET` | La generamos nosotros (48 caracteres hex) | Firma la cookie de sesión. Cambiarla cierra todas las sesiones abiertas, también las de los usuarios, e invalida las ligas de invitación. |
+
+**Usuarios del equipo.** Se crean en Configuración → Usuarios y roles, con nombre, correo, rol y módulos. Musashi entrega una liga que vence en 3 días y sirve una sola vez; con ella la persona crea su contraseña. En la base sólo queda su huella (scrypt).
+
+- *Dirección* entra a todo y administra usuarios. *Colaborador* sólo a sus módulos.
+- El permiso se revisa en el servidor (`middleware.ts`, `lib/permisos.ts` y `/api/datos`), también cuando una tabla viene anidada dentro de otra. Lo que no está en la lista de permisos se niega.
+- Un cambio de permisos o una baja se aplica en segundos. Ocho contraseñas mal escritas bloquean el acceso 15 minutos.
+- Al agregar una pantalla, una ruta o una tabla nueva hay que darla de alta en `lib/permisos.ts`; si se olvida, sólo la ve la dirección.
 
 Sin estas dos variables en Vercel nadie puede entrar a Musashi. Las rutas que usan los agentes (`/api/hermes/propuestas` y `/api/hermes/contexto`) no piden sesión: piden `MUSASHI_API_KEY`.
 

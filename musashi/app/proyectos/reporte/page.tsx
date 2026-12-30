@@ -14,7 +14,7 @@ async function cargarReal(codigo: string): Promise<Resumen | null | "sin-db"> {
   const r = await datos.lista<FP>("proyectos", `select=*,cliente:clientes(nombre,sector),hitos(*),horas(*),riesgos(*)&${eq("codigo", codigo)}`);
   if (!r.db) return "sin-db";
   const p = r.filas[0]; if (!p) return null;
-  const fac = await datos.lista<{ folio: string; monto: number; estado: string }>("facturas", `select=folio,monto,estado&${eq("proyecto_id", p.id)}`);
+  const fac = await datos.siPuede<{ folio: string; monto: number; estado: string }>("facturas", `select=folio,monto,estado&${eq("proyecto_id", p.id)}`);
   const hoy = hoyISO(), hace7 = sumaDias(hoy, -7);
   const hs = [...(p.hitos ?? [])].sort((a, b) => a.orden - b.orden);
   const prox = hs.find((h) => h.estado !== "Aceptado");

@@ -1,6 +1,7 @@
-// Sesión de Musashi: un solo usuario, contraseña en MUSASHI_PASSWORD y cookie firmada con MUSASHI_SESSION_SECRET.
-// Usa Web Crypto para funcionar igual en el middleware (edge) y en los route handlers (node).
-// Cuando exista Supabase, esto se reemplaza por Supabase Auth.
+// Sesión de Musashi. Dos formas de entrar y una sola cookie, firmada con MUSASHI_SESSION_SECRET:
+//   · la contraseña general (MUSASHI_PASSWORD), que es la llave de la Dirección → "<exp>.<firma>"
+//   · correo y contraseña de un usuario de la tabla usuarios → "u.<id>.<version>.<exp>.<firma>"
+// Usa Web Crypto para funcionar igual en el middleware y en los route handlers.
 
 export const COOKIE = "musashi_sesion";
 export const DURACION_S = 60 * 60 * 24 * 30; // 30 días
@@ -43,6 +44,29 @@ export async function tokenValido(t?: string | null) {
   if (!exp || !sig || !/^\d+$/.test(exp) || Number(exp) < Date.now() / 1000) return false;
   return igual(sig, await hmac(secret, `musashi:${exp}`));
 }
+
+/* ---------- Sesión de un usuario del equipo ---------- */
+// La cookie dice quién es, no qué puede: los permisos se leen de la base (lib/identidad.ts), así un cambio
+// o una baja se aplica sin esperar a que venza la sesión.
+export async function crearTokenUsuario(id: string, version: number) {
+  const exp = Math.floor(Date.now() / 1000) + DURACION_S;
+  return `u.${id}.${version}.${exp}.${await hmac(process.env.MUSASHI_SESSION_SECRET ?? "", `usuario:${id}:${version}:${exp}`)}`;
+}
+export async function leerTokenUsuario(t?: string | null): Promise<{ id: string; version: number } | null> {
+  const secret = process.env.MUSASHI_SESSION_SECRET ?? "";
+  if (!t || !secret || !t.startsWith("u.")) return null;
+  const [, id, version, exp, sig] = t.split(".");
+  if (!id || !sig || !/^[0-9a-f-]{36}$/.test(id) || !/^\d+$/.test(version ?? "") || !/^\d+$/.test(exp ?? "") || Number(exp) < Date.now() / 1000) return null;
+  return igual(sig, await hmac(secret, `usuario:${id}:${version}:${exp}`)) ? { id, version: Number(version) } : null;
+}
+
+/* ---------- Liga para crear la contraseña ---------- */
+export const DURACION_INVITACION_S = 60 * 60 * 72; // 3 días
+export const invitar = (id: string, version: number) => firmar(`invitacion:${id}:${version}`, DURACION_INVITACION_S);
+export const invitacionValida = (id: string, version: number, t?: string | null) => firmaValida(`invitacion:${id}:${version}`, t);
+
+/** Opciones de la cookie de sesión. */
+export const opcionesCookie = (maxAge = DURACION_S) => ({ httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/", maxAge });
 
 /* ---------- Firmas con propósito (pase para marcar un dispositivo y la marca misma) ---------- */
 // La cookie de "dispositivo propio" vive en el dominio de la liga pública (www.roninstudio.com.mx),

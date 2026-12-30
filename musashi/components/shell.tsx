@@ -7,6 +7,7 @@ import { H, RGlyph, Dot } from "@/components/ui";
 import { TRAY, type TrayItem } from "@/lib/demo";
 import { datos, eq } from "@/lib/datos";
 import { accionDe, resolver } from "@/lib/propuestas";
+import { DUENO, iniciales, inicioDe, puede, puedeRuta, type Identidad } from "@/lib/permisos";
 
 /* ---------- Contexto de UI: toast + bandeja de aprobación ---------- */
 type UI = {
@@ -18,6 +19,7 @@ type UI = {
   discard: (id: string) => void;
   demo: boolean;
   db: boolean;
+  quien: Identidad;
 };
 const UICtx = createContext<UI | null>(null);
 export const useUI = () => {
@@ -31,9 +33,9 @@ export const NAV: [string, string][] = [
   ["Cotizaciones", "/cotizaciones"], ["Proyectos", "/proyectos"], ["Tareas", "/tareas"], ["Finanzas", "/finanzas"], ["Facturación", "/facturacion"], ["Agentes", "/agentes"],
 ];
 
-const BARE = ["/login", "/c/", "/documentos", "/proyectos/reporte", "/flujos/reporte"];
+const BARE = ["/login", "/invitacion", "/c/", "/documentos", "/proyectos/reporte", "/flujos/reporte"];
 
-export function Shell({ children, demo = true }: { children: ReactNode; demo?: boolean }) {
+export function Shell({ children, demo = true, quien = DUENO }: { children: ReactNode; demo?: boolean; quien?: Identidad }) {
   const path = usePathname();
   const [toast, setToast] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
@@ -49,13 +51,16 @@ export function Shell({ children, demo = true }: { children: ReactNode; demo?: b
   }, []);
   const tray = items;
   // Bandeja: con Supabase, las propuestas pendientes que dejaron los agentes en propuestas_ia.
-  const enLogin = path.startsWith("/login") || path.startsWith("/c/");
+  const enLogin = path.startsWith("/login") || path.startsWith("/invitacion") || path.startsWith("/c/");
+  const conBandeja = puede(quien, "agentes");
   const cargarBandeja = useCallback(() => {
     if (enLogin) return;
+    // Sin permiso a Agentes no hay bandeja; sólo se pregunta si hay base para no mostrar datos de ejemplo.
+    if (!conBandeja) { datos.siPuede("clientes", "select=id&limit=1").then((r) => { if (r.db) setDb(true); }).catch(() => {}); return; }
     datos.lista<{ id: string; agente: string; modelo: string | null; tipo: string; titulo: string; cuerpo: string; datos: Record<string, unknown> | null; referencia: string | null }>("propuestas_ia", `select=id,agente,modelo,tipo,titulo,cuerpo,datos,referencia&${eq("estado", "Pendiente")}&order=creado_en.desc&limit=30`)
       .then((r) => { if (!r.db) { setItems(TRAY); return; } setDb(true); setItems(r.filas.map((f) => ({ id: f.id, agent: f.agente.toUpperCase(), model: (f.modelo ?? "IA").toUpperCase(), kind: f.tipo.toUpperCase(), title: f.titulo, body: f.cuerpo, agente: f.agente, datos: f.datos, referencia: f.referencia }))); })
       .catch(() => {});
-  }, [enLogin]);
+  }, [enLogin, conBandeja]);
   useEffect(() => { cargarBandeja(); }, [cargarBandeja]);
   // Aprobar ejecuta la acción de la propuesta (abrir WhatsApp, crear tarea, guardar perfil, crear pieza) y deja registro.
   const decidir = useCallback((id: string, decision: "Aprobada" | "Descartada", cuerpo?: string) => {
@@ -85,7 +90,7 @@ export function Shell({ children, demo = true }: { children: ReactNode; demo?: b
     return () => window.removeEventListener("keydown", k);
   }, [trayOpen, tray, approve, discard, flash, palette]);
 
-  const value = useMemo<UI>(() => ({ flash, tray, trayOpen, toggleTray, approve, discard, demo: demo && !db, db }), [flash, tray, trayOpen, toggleTray, approve, discard, demo, db]);
+  const value = useMemo<UI>(() => ({ flash, tray, trayOpen, toggleTray, approve, discard, demo: demo && !db, db, quien }), [flash, tray, trayOpen, toggleTray, approve, discard, demo, db, quien]);
 
   useEffect(() => { if (path.startsWith("/c/") || !("serviceWorker" in navigator)) return; navigator.serviceWorker.register("/sw.js").catch(() => {}); }, [path]);
   // Android/Chrome avisan que Musashi se puede instalar: se guarda el aviso para el botón "Instalar".
@@ -137,20 +142,23 @@ const PALETTE: { t: string; s: string; href: string; demo?: boolean }[] = [
   { t: "Negocio demo 4 · Clínica", s: "Cliente", href: "/clientes", demo: true },
   { t: "Factura F-0112 · vencida", s: "Facturación", href: "/facturacion", demo: true },
   { t: "Informe del Investigador · semana 45", s: "Agentes", href: "/agentes", demo: true },
+  { t: "Mi cuenta", s: "Cuenta", href: "/cuenta" },
+  { t: "Nuevo usuario", s: "Configuración", href: "/configuracion?sec=usuarios" },
   { t: "Cerrar sesión", s: "Cuenta", href: "/api/logout" },
 ];
 function Palette({ close }: { close: () => void }) {
   const [q, setQ] = useState("");
   const router = useRouter();
   const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const { db } = useUI();
+  const { db, quien } = useUI();
   const [extra, setExtra] = useState<{ t: string; s: string; href: string }[]>([]);
   useEffect(() => {
     if (!db) return;
-    Promise.all([datos.lista<{ nombre: string; sector: string }>("clientes", "select=nombre,sector&order=nombre"), datos.lista<{ folio: string; proyecto_nombre: string }>("cotizaciones", "select=folio,proyecto_nombre&order=creado_en.desc&limit=30"), datos.lista<{ codigo: string; nombre: string }>("proyectos", "select=codigo,nombre&order=creado_en.desc&limit=30")])
+    Promise.all([datos.lista<{ nombre: string; sector: string }>("clientes", "select=nombre,sector&order=nombre"), datos.siPuede<{ folio: string; proyecto_nombre: string }>("cotizaciones", "select=folio,proyecto_nombre&order=creado_en.desc&limit=30"), datos.siPuede<{ codigo: string; nombre: string }>("proyectos", "select=codigo,nombre&order=creado_en.desc&limit=30")])
       .then(([c, q2, p]) => setExtra([...c.filas.map((x) => ({ t: `${x.nombre} · ${x.sector}`, s: "Cliente", href: "/clientes" })), ...q2.filas.map((x) => ({ t: `${x.folio} · ${x.proyecto_nombre}`, s: "Cotización", href: `/documentos/cotizacion?f=${encodeURIComponent(x.folio)}` })), ...p.filas.map((x) => ({ t: `${x.codigo} · ${x.nombre}`, s: "Proyecto", href: "/proyectos" }))])).catch(() => {});
   }, [db]);
-  const items = [...PALETTE.filter((i) => !db || !i.demo), ...extra].filter((i) => norm(i.t + " " + i.s).includes(norm(q))).slice(0, 8);
+  const suyo = (href: string) => href === "/api/logout" || puedeRuta(quien, href.split("?")[0]);
+  const items = [...PALETTE.filter((i) => !db || !i.demo), ...extra].filter((i) => suyo(i.href)).filter((i) => norm(i.t + " " + i.s).includes(norm(q))).slice(0, 8);
   const go = (href: string) => { close(); if (href.startsWith("/api/")) window.location.href = href; else router.push(href); };
   return (
     <>
@@ -185,7 +193,7 @@ function Glows() {
 
 /* ---------- Encabezado ---------- */
 function Header({ onSearch }: { onSearch: () => void }) {
-  const { demo, db, tray, toggleTray } = useUI();
+  const { demo, db, tray, toggleTray, quien } = useUI();
   const path = usePathname();
   const isActive = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
   const cfg = path.startsWith("/configuracion");
@@ -197,7 +205,7 @@ function Header({ onSearch }: { onSearch: () => void }) {
         </div>
       )}
       <header className="m-header" style={{ display: "flex", alignItems: "center", gap: 12, padding: "22px 32px 0" }}>
-        <Link href="/" style={{ display: "flex", alignItems: "center", gap: 10, marginRight: 6, flexShrink: 0 }}>
+        <Link href={inicioDe(quien)} style={{ display: "flex", alignItems: "center", gap: 10, marginRight: 6, flexShrink: 0 }}>
           <RGlyph active={1} size={26} />
           <span style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
             <span style={{ fontWeight: 900, fontSize: 17, letterSpacing: "-0.02em" }}>MUSASHI</span>
@@ -211,7 +219,7 @@ function Header({ onSearch }: { onSearch: () => void }) {
           <span style={{ fontFamily: MONO, fontSize: 9, letterSpacing: "0.1em", color: C.tenue, padding: "4px 7px", border: `1px solid ${C.borde}`, borderRadius: 999, whiteSpace: "nowrap", flexShrink: 0 }}>CTRL K</span>
         </H>
         <nav className="m-nav" style={{ display: "flex", gap: 3, flex: 1, justifyContent: "center", minWidth: 0 }}>
-          {NAV.map(([label, href]) => {
+          {NAV.filter(([, href]) => puedeRuta(quien, href)).map(([label, href]) => {
             const a = isActive(href);
             return (
               <H key={href} as={Link as unknown as "a"} {...({ href } as object)}
@@ -222,14 +230,14 @@ function Header({ onSearch }: { onSearch: () => void }) {
             );
           })}
         </nav>
-        <Link href="/configuracion" title="Configuración" style={{ width: 44, height: 44, borderRadius: "50%", background: cfg ? C.papel : "rgba(22,26,33,0.55)", color: cfg ? C.tinta : C.papel, border: "1px solid rgba(238,235,228,0.1)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: MONO, fontSize: 9, letterSpacing: "0.08em", flexShrink: 0 }}>CFG</Link>
-        <H as="button" type="button" onClick={toggleTray} title="Bandeja de aprobación"
+        {quien.rol === "Dirección" && <Link href="/configuracion" title="Configuración" style={{ width: 44, height: 44, borderRadius: "50%", background: cfg ? C.papel : "rgba(22,26,33,0.55)", color: cfg ? C.tinta : C.papel, border: "1px solid rgba(238,235,228,0.1)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: MONO, fontSize: 9, letterSpacing: "0.08em", flexShrink: 0 }}>CFG</Link>}
+        {puede(quien, "agentes") && <H as="button" type="button" onClick={toggleTray} title="Bandeja de aprobación"
           style={{ position: "relative", width: 48, height: 48, borderRadius: "50%", background: "rgba(22,26,33,0.55)", border: "1px solid rgba(238,235,228,0.1)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
           hover={{ borderColor: C.acero }}>
           <span style={{ width: 14, height: 15, border: `1.5px solid ${C.papel}`, borderRadius: "7px 7px 2px 2px" }} />
           <span style={{ position: "absolute", top: -3, right: -3, minWidth: 20, height: 20, padding: "0 5px", borderRadius: 999, background: C.oxido, color: C.papel, fontFamily: MONO, fontSize: 10, fontWeight: 500, display: "flex", alignItems: "center", justifyContent: "center", border: `2px solid ${C.tinta}`, animation: tray.length ? "pulseOx 2.2s infinite" : "none" }}>{tray.length}</span>
-        </H>
-        <Link href="/configuracion" title="Julio César Ibarra · cuenta" style={{ width: 48, height: 48, borderRadius: "50%", background: C.papel, color: C.tinta, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: 13, flexShrink: 0 }}>JC</Link>
+        </H>}
+        <Link href="/cuenta" title={`${quien.nombre} · mi cuenta`} style={{ width: 48, height: 48, borderRadius: "50%", background: C.papel, color: C.tinta, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: 13, flexShrink: 0 }}>{iniciales(quien.nombre)}</Link>
       </header>
     </>
   );

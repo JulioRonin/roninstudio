@@ -10,13 +10,13 @@ import { abordajeDe } from "@/lib/abordaje";
 import { datos } from "@/lib/datos";
 import { Notificaciones } from "./notificaciones";
 import { Dispositivos } from "./dispositivos";
+import { Usuarios } from "./usuarios";
 
 /* ---------- Datos demo (idénticos al prototipo; sin claves reales) ---------- */
 const SECS: [string, string][] = [
-  ["Tarifas y costos", "POR HORA · MXN"], ["Usuarios y roles", "1 ACCESO"], ["Sectores y guías", `${SECTORES.length} SECTORES`], ["Plantillas de documentos", "6 PLANTILLAS"],
+  ["Tarifas y costos", "POR HORA · MXN"], ["Usuarios y roles", "ACCESOS DEL EQUIPO"], ["Sectores y guías", `${SECTORES.length} SECTORES`], ["Plantillas de documentos", "6 PLANTILLAS"],
   ["Datos fiscales", "EMISOR · SE GUARDAN SOLOS"], ["Integraciones", "ESTADO REAL"], ["Hermes Agent", "13 AGENTES · PUENTE"], ["Tope de tokens", "POR AGENTE Y TOTAL"], ["Notificaciones y app", "PUSH · INSTALAR"], ["Tus dispositivos", "NO CONTAR TUS APERTURAS"],
 ];
-const USERS = [{ ini: "JC", n: "Julio César Ibarra", role: "DUEÑO", mods: "Todos los módulos", st: "ACTIVO", bg: C.papel, fc: C.tinta }];
 const TEMPLATES: { n: string; v: string; href?: string }[] = [
   { n: "Contrato de servicios", v: "V1 · PLANTILLA EDITABLE", href: "/documentos/contrato" },
   { n: "Términos y condiciones", v: "V1 · PLANTILLA EDITABLE", href: "/documentos/terminos" },
@@ -65,7 +65,7 @@ export default function Configuracion() {
   const [tope, setTope] = useAjuste<Tope>("tope-tokens", TOPE_BASE);
   const [usado, setUsado] = useState(0);
   const [tarifas, setTarifas, resetTarifas] = useTarifas();
-  useEffect(() => { try { const q = new URLSearchParams(window.location.search).get("sec"); if (q === "tarifas") setSec("Tarifas y costos"); if (q === "hermes") setSec("Hermes Agent"); if (q === "fiscales") setSec("Datos fiscales"); if (q === "notificaciones") setSec("Notificaciones y app"); if (q === "dispositivos") setSec("Tus dispositivos"); } catch {} }, []);
+  useEffect(() => { try { const q = new URLSearchParams(window.location.search).get("sec"); if (q === "tarifas") setSec("Tarifas y costos"); if (q === "hermes") setSec("Hermes Agent"); if (q === "fiscales") setSec("Datos fiscales"); if (q === "notificaciones") setSec("Notificaciones y app"); if (q === "dispositivos") setSec("Tus dispositivos"); if (q === "usuarios") setSec("Usuarios y roles"); } catch {} }, []);
   type Estado = { demo: boolean; vars: Record<string, boolean>; hermes: { alcanzable: boolean; detalle: string }; webhook: { alcanzable: boolean; detalle: string }; supabase?: { alcanzable: boolean; detalle: string }; ahora: string };
   const [estado, setEstado] = useState<Estado | null>(null);
   const [probando, setProbando] = useState(false);
@@ -150,15 +150,7 @@ export default function Configuracion() {
             </div>
           )}
 
-          {sec === "Usuarios y roles" && USERS.map((u) => (
-            <div key={u.ini} style={{ display: "grid", gridTemplateColumns: "44px 1fr 1.6fr 120px", gap: 14, alignItems: "center", padding: "12px 0", borderBottom: "1px solid rgba(238,235,228,0.06)" }}>
-              <span style={{ width: 40, height: 40, borderRadius: "50%", background: u.bg, color: u.fc, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: 12 }}>{u.ini}</span>
-              <div><div style={{ fontSize: 14 }}>{u.n}</div><div style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.1em", color: C.tenue, marginTop: 3 }}>{u.role}</div></div>
-              <span style={{ fontSize: 13, color: C.niebla }}>{u.mods}</span>
-              <span style={{ ...LBL, textAlign: "right" }}>{u.st}</span>
-            </div>
-          ))}
-          {sec === "Usuarios y roles" && <div style={{ fontSize: 13, color: C.niebla, paddingTop: 14, lineHeight: 1.5 }}>Hoy Musashi tiene un solo acceso, protegido con tu contraseña. Cuando quieras sumar a alguien del equipo con permisos por módulo, se activa el inicio de sesión por usuario.</div>}
+          {sec === "Usuarios y roles" && <Usuarios />}
 
           {sec === "Sectores y guías" && (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 12 }}>

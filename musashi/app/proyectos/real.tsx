@@ -4,6 +4,7 @@ import Link from "next/link";
 import { C, MONO } from "@/lib/tokens";
 import { Glass, PB, SB, Eyebrow } from "@/components/ui";
 import { useUI, PageHead } from "@/components/shell";
+import { puede } from "@/lib/permisos";
 import { datos, eq, fechaCorta, hoyISO, sumaDias, siguienteFolio } from "@/lib/datos";
 import { useTarifas } from "@/lib/tarifas";
 import { Cargando, Vacio, Campo, Modal, Tabla, fila, mono10, inp, chip, btn, mxn, mxn0 } from "@/components/real";
@@ -21,7 +22,8 @@ type Factura = { id: string; folio: string; proyecto_id: string | null; hito_id:
 const SEL = "select=*,cliente:clientes(nombre,sector),hitos(*),horas(*),riesgos(*),cotizacion:cotizaciones(folio,anticipo_pct,credito)&order=creado_en.desc";
 
 export default function ProyectosReal() {
-  const { flash } = useUI();
+  const { flash, quien } = useUI();
+  const facturaEl = puede(quien, "facturacion");
   const [tarifas] = useTarifas();
   const [ps, setPs] = useState<Proyecto[] | null>(null);
   const [facturas, setFacturas] = useState<Factura[]>([]);
@@ -36,7 +38,7 @@ export default function ProyectosReal() {
 
   const cargar = useCallback(async () => {
     try {
-      const [p, f] = await Promise.all([datos.lista<Proyecto>("proyectos", SEL), datos.lista<Factura>("facturas", "select=id,folio,proyecto_id,hito_id,monto,estado")]);
+      const [p, f] = await Promise.all([datos.lista<Proyecto>("proyectos", SEL), datos.siPuede<Factura>("facturas", "select=id,folio,proyecto_id,hito_id,monto,estado")]);
       setPs(p.filas); setFacturas(f.filas); setSel((s) => s ?? p.filas[0]?.id ?? null);
     } catch (e) { flash("No se pudieron cargar los proyectos: " + (e as Error).message); setPs([]); }
   }, [flash]);
@@ -56,7 +58,7 @@ export default function ProyectosReal() {
     try {
       await datos.cambia("hitos", eq("id", h.id), { ...c, ...(c.estado === "Aceptado" ? { aceptado_en: new Date().toISOString() } : c.estado ? { aceptado_en: null } : {}) });
       if (c.estado && cur) await datos.cambia("proyectos", eq("id", cur.id), { avance: avanceDe(hs.map((x) => (x.id === h.id ? { ...x, ...c } : x))) });
-      if (c.estado === "Aceptado") flash("Hito aceptado · ya puedes facturarlo");
+      if (c.estado === "Aceptado") flash(facturaEl ? "Hito aceptado · ya puedes facturarlo" : "Hito aceptado");
       await cargar();
     } catch (e) { flash("No se guardó: " + (e as Error).message); }
   };
@@ -137,7 +139,7 @@ export default function ProyectosReal() {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
                   <div style={{ fontWeight: 900, fontSize: 18, letterSpacing: "-0.02em" }}>HITOS Y ENTREGABLES</div>
                   <div style={{ display: "flex", gap: 6 }}>
-                    {cur.cotizacion && pct > 0 && (facturaDe(null) ? <span style={{ ...mono10, color: C.olivo, alignSelf: "center" }}>ANTICIPO · {facturaDe(null)!.folio}</span> : <button type="button" onClick={() => setFac({ hito: null, monto: String(montoAnticipo), vence: sumaDias(hoy, 5) })} style={{ ...btn, borderColor: C.oxido }}>Facturar anticipo · {mxn0(montoAnticipo)}</button>)}
+                    {facturaEl && cur.cotizacion && pct > 0 && (facturaDe(null) ? <span style={{ ...mono10, color: C.olivo, alignSelf: "center" }}>ANTICIPO · {facturaDe(null)!.folio}</span> : <button type="button" onClick={() => setFac({ hito: null, monto: String(montoAnticipo), vence: sumaDias(hoy, 5) })} style={{ ...btn, borderColor: C.oxido }}>Facturar anticipo · {mxn0(montoAnticipo)}</button>)}
                     <SB small onClick={() => void addHito()}>+ Hito</SB>
                   </div>
                 </div>
@@ -149,7 +151,7 @@ export default function ProyectosReal() {
                     <input type="date" value={h.fecha ?? ""} onChange={(e) => void setHito(h, { fecha: e.target.value || null })} style={{ ...inp, height: 38, padding: "0 10px", fontSize: 12, borderColor: atrasado(h) ? C.oxido : C.borde }} />
                     <select value={atrasado(h) && h.estado === "Planeado" ? "Atrasado" : h.estado} onChange={(e) => void setHito(h, { estado: e.target.value })} style={{ ...inp, height: 38, appearance: "none", color: COLOR[atrasado(h) ? "Atrasado" : h.estado] ?? C.papel }}>{ESTADOS.map((x) => <option key={x}>{x}</option>)}</select>
                     <input key={h.id + "m" + h.monto} defaultValue={Number(h.monto ?? 0)} inputMode="numeric" title="Monto del hito sin IVA" onBlur={(e) => Number(e.target.value) !== Number(h.monto ?? 0) && void setHito(h, { monto: Number(e.target.value.replace(/[^0-9.]/g, "")) || 0 })} style={{ ...inp, height: 38, fontFamily: MONO, textAlign: "right", padding: "0 12px" }} />
-                    {f ? <span style={{ ...mono10, color: f.estado === "Pagada" ? C.olivo : C.ambar, minWidth: 84, textAlign: "right" }}>{f.folio} · {f.estado.toUpperCase()}</span> : h.estado === "Aceptado" ? <button type="button" onClick={() => setFac({ hito: h, monto: String(montoHito(h) || Math.round(Number(h.monto ?? 0) * iva * 100) / 100), vence: sumaDias(hoy, 5) })} style={{ ...btn, borderColor: C.oxido }}>Facturar</button> : <span style={{ minWidth: 84 }} />}
+                    {f ? <span style={{ ...mono10, color: f.estado === "Pagada" ? C.olivo : C.ambar, minWidth: 84, textAlign: "right" }}>{f.folio} · {f.estado.toUpperCase()}</span> : facturaEl && h.estado === "Aceptado" ? <button type="button" onClick={() => setFac({ hito: h, monto: String(montoHito(h) || Math.round(Number(h.monto ?? 0) * iva * 100) / 100), vence: sumaDias(hoy, 5) })} style={{ ...btn, borderColor: C.oxido }}>Facturar</button> : <span style={{ minWidth: 84 }} />}
                   </div>
                 ); })}
               </div>
